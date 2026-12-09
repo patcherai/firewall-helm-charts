@@ -1,0 +1,5 @@
+internalDomain: packages.customer.example
+depthfirstTokenSecret: depthfirst-token
+tlsCertificateSecret: internal-registry-tls
+networkPolicy:
+  allowedNamespaces: [ci, builds]

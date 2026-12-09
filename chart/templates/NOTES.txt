@@ -1,0 +1,16 @@
+Internal registry endpoint: https://{{ .Values.internalDomain }}
+Service: {{ .Release.Name }}.{{ .Release.Namespace }}.svc.cluster.local:443
+
+Point internal DNS at this ClusterIP Service and ensure clients trust its TLS certificate.
+{{ if .Values.networkPolicy.enabled }}
+Allowed namespaces: {{ join ", " .Values.networkPolicy.allowedNamespaces | default "none (client traffic denied)" }}
+{{ end }}
+After updating the token or a certificate Secret:
+  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ .Release.Name }}
+
+{{- if .Values.artifactStreaming }}
+Approved artifact downloads stream through this proxy via /downloads/ without direct client access to public registries/CDNs.
+{{- else }}
+Approved artifact downloads redirect clients to public registries/CDNs.
+{{- end }}
+Private upstream registries are outside this chart's scope.

@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "depthfirst-proxy.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "depthfirst-proxy.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "depthfirst-proxy.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: {{ if .Values.image.digest }}{{ printf "%s@%s" .Values.image.repository .Values.image.digest | quote }}{{ else }}{{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}{{ end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: https
+              containerPort: 8443
+          env:
+            - name: DEPTHFIRST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.depthfirstTokenSecret | quote }}
+                  key: token
+            - name: INTERNAL_DOMAIN
+              value: {{ .Values.internalDomain | quote }}
+            - name: UPSTREAM_HOST
+              value: {{ .Values.upstream.host | quote }}
+            - name: UPSTREAM_CA_FILE
+              value: {{ ternary "/etc/nginx/upstream-ca/ca.crt" "/etc/ssl/certs/ca-certificates.crt" (ne .Values.upstream.caCertificateSecret "") | quote }}
+            - name: ARTIFACT_DELIVERY_HEADER
+              value: {{ ternary "depthfirst-proxy" "" .Values.artifactStreaming | quote }}
+            - name: NGINX_ENTRYPOINT_LOCAL_RESOLVERS
+              value: "1"
+            - name: NGINX_ENVSUBST_FILTER
+              value: "^(DEPTHFIRST_TOKEN|INTERNAL_DOMAIN|UPSTREAM_HOST|UPSTREAM_CA_FILE|ARTIFACT_DELIVERY_HEADER|NGINX_LOCAL_RESOLVERS)$"
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/templates
+              readOnly: true
+            - name: conf-d
+              mountPath: /etc/nginx/conf.d
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: tls
+              mountPath: /etc/nginx/tls
+              readOnly: true
+            {{- if .Values.upstream.caCertificateSecret }}
+            - name: upstream-ca
+              mountPath: /etc/nginx/upstream-ca
+              readOnly: true
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
+            initialDelaySeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}
+            items:
+              - key: default.conf.template
+                path: default.conf.template
+        - name: conf-d
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tls
+          secret:
+            secretName: {{ .Values.tlsCertificateSecret | quote }}
+            defaultMode: 0440
+        {{- if .Values.upstream.caCertificateSecret }}
+        - name: upstream-ca
+          secret:
+            secretName: {{ .Values.upstream.caCertificateSecret | quote }}
+            defaultMode: 0440
+        {{- end }}

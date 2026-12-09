@@ -1,0 +1,79 @@
+resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+map $upstream_http_content_type $rewrite_upstream_base {
+  default "";
+  "~*^(application/([^;[:space:]]+[+])?(json|xml)|text/(html|xml))([;[:space:]]|$)" https://${UPSTREAM_HOST}/;
+}
+upstream depthfirst_firewall {
+  zone depthfirst_firewall 64k;
+  server ${UPSTREAM_HOST}:443 resolve;
+  keepalive 32;
+}
+server {
+  listen 8443 ssl;
+  server_name ${INTERNAL_DOMAIN};
+  server_tokens off;
+  ssl_certificate /etc/nginx/tls/tls.crt;
+  ssl_certificate_key /etc/nginx/tls/tls.key;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+  ssl_prefer_server_ciphers off;
+
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host ${UPSTREAM_HOST};
+  proxy_set_header Authorization "Bearer ${DEPTHFIRST_TOKEN}";
+  proxy_set_header Cookie "";
+  proxy_set_header Accept-Encoding "";
+  # Private upstream credential delegation is outside this relay's contract.
+  proxy_set_header Request-DF-Url "";
+  proxy_set_header Request-DF-Upstream-Authorization "";
+  proxy_set_header Request-DF-Signature "";
+  # Controlled by artifactStreaming: "depthfirst-proxy" when enabled, stripped when disabled.
+  proxy_set_header Request-DF-Artifact-Delivery "${ARTIFACT_DELIVERY_HEADER}";
+  proxy_ssl_server_name on;
+  proxy_ssl_name ${UPSTREAM_HOST};
+  proxy_ssl_verify on;
+  proxy_ssl_verify_depth 3;
+  proxy_ssl_trusted_certificate ${UPSTREAM_CA_FILE};
+  proxy_redirect https://${UPSTREAM_HOST}/ https://${INTERNAL_DOMAIN}/;
+  proxy_buffer_size 16k;
+  proxy_buffers 8 16k;
+  proxy_busy_buffers_size 32k;
+  proxy_cache off;
+  proxy_connect_timeout 5s;
+  proxy_read_timeout 120s;
+
+  location = /healthz {
+    access_log off;
+    return 200 "ok\n";
+  }
+  # Cargo sends no depthfirst token to this endpoint; the relay supplies it upstream.
+  location = /cratesio/config.json {
+    default_type application/json;
+    add_header Cache-Control "no-store";
+    return 200 '{"dl":"https://${INTERNAL_DOMAIN}/cratesio/crates","auth-required":false}';
+  }
+  location ~* ^/(api|admin|malware|login|decide|heartbeat|health|_next)(/|$) {
+    return 404;
+  }
+  # Stream depthfirst-hosted artifact tickets directly without buffering to disk or rewriting bytes.
+  location ^~ /downloads/ {
+    limit_except GET HEAD {
+      deny all;
+    }
+    proxy_pass https://depthfirst_firewall;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 300s;
+  }
+  location / {
+    limit_except GET HEAD {
+      deny all;
+    }
+    proxy_pass https://depthfirst_firewall;
+    # An empty match preserves binaries and plain-text indexes, including validators.
+    sub_filter_types *;
+    sub_filter_once off;
+    sub_filter $rewrite_upstream_base 'https://${INTERNAL_DOMAIN}/';
+  }
+}

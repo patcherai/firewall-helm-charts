@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["internalDomain", "depthfirstTokenSecret", "tlsCertificateSecret", "upstream", "artifactStreaming", "replicaCount", "image", "networkPolicy", "resources"],
+  "properties": {
+    "internalDomain": { "$ref": "#/definitions/hostname" },
+    "depthfirstTokenSecret": { "$ref": "#/definitions/secretName" },
+    "tlsCertificateSecret": { "$ref": "#/definitions/secretName" },
+    "upstream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "caCertificateSecret"],
+      "properties": {
+        "host": { "$ref": "#/definitions/hostname" },
+        "caCertificateSecret": { "anyOf": [{ "const": "" }, { "$ref": "#/definitions/secretName" }] }
+      }
+    },
+    "artifactStreaming": { "type": "boolean" },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag", "digest", "pullPolicy"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1 },
+        "digest": { "anyOf": [{ "const": "" }, { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }] },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "allowedNamespaces", "egress"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "allowedNamespaces": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "allowedCIDRs", "ports"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "allowedCIDRs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cidr"],
+                "properties": {
+                  "cidr": { "$ref": "#/definitions/cidr" },
+                  "except": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/cidr" }
+                  }
+                }
+              }
+            },
+            "ports": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            }
+          }
+        }
+      }
+    },
+    "resources": { "type": "object" }
+  },
+  "definitions": {
+    "hostname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$"
+    },
+    "secretName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+    },
+    "cidr": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 43,
+      "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"
+    }
+  }
+}

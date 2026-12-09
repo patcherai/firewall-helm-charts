@@ -1,0 +1,44 @@
+# Internal DNS name covered by the TLS certificate; no scheme, port, or path.
+internalDomain: ""
+# Secret with the depthfirst registry token under the key "token".
+depthfirstTokenSecret: ""
+# kubernetes.io/tls Secret for internalDomain.
+tlsCertificateSecret: ""
+
+# Stream approved artifacts through depthfirst (/downloads/<ticket>) instead of redirecting
+# clients to public registries/CDNs. Enable when clients have no direct public registry egress.
+artifactStreaming: false
+
+upstream:
+  host: firewall.depthfirst.com
+  # Optional Secret containing ca.crt for a firewall using a private CA.
+  caCertificateSecret: ""
+
+replicaCount: 2
+image:
+  repository: nginx/nginx-unprivileged
+  tag: 1.30.8-alpine
+  # Optional immutable digest (e.g. sha256:...), used instead of tag when set.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+networkPolicy:
+  enabled: true
+  # Empty means deny all incoming client traffic.
+  allowedNamespaces: []
+  egress:
+    enabled: true
+    # Restricts outbound HTTPS to these CIDRs. Blocks link-local / cloud metadata by default.
+    allowedCIDRs:
+      - cidr: 0.0.0.0/0
+        except:
+          - 169.254.0.0/16
+    ports:
+      - 443
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

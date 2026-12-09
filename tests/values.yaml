@@ -1,0 +1,9 @@
+depthfirstTokenSecret: depthfirst-token
+tlsCertificateSecret: proxy-tls
+upstream:
+  caCertificateSecret: upstream-ca
+replicaCount: 1
+networkPolicy:
+  allowedNamespaces: [proxy-allowed]
+  egress:
+    ports: [9443]

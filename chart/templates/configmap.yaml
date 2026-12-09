@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "depthfirst-proxy.labels" . | nindent 4 }}
+data:
+  default.conf.template: |
+    {{- .Files.Get "files/nginx.conf.template" | nindent 4 }}
