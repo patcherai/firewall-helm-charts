@@ -8,6 +8,9 @@ Allowed namespaces: {{ join ", " .Values.networkPolicy.allowedNamespaces | defau
 After updating the token or a certificate Secret:
   kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ .Release.Name }}
 
+{{- if .Values.autoscaling.enabled }}
+Autoscaling: enabled ({{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }} replicas)
+{{- end }}
 {{- if .Values.artifactStreaming }}
 Approved artifact downloads stream through this proxy via /downloads/ without direct client access to public registries/CDNs.
 {{- else }}

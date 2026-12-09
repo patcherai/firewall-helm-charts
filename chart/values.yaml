@@ -14,7 +14,27 @@ upstream:
   # Optional Secret containing ca.crt for a firewall using a private CA.
   caCertificateSecret: ""
 
+# Ignored when autoscaling.enabled is true.
 replicaCount: 2
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  # Target average CPU utilization percentage (1-100); set to null to omit.
+  targetCPUUtilizationPercentage: 80
+  # Optional target average memory utilization percentage (1-100); set to null to omit.
+  targetMemoryUtilizationPercentage: null
+  # Optional autoscaling/v2 behavior (scaleUp / scaleDown policies and stabilization windows).
+  behavior: {}
+
+podDisruptionBudget:
+  enabled: false
+  # Set either minAvailable or maxUnavailable (integer or percentage string like "50%").
+  # Defaults to minAvailable: 1 when enabled and neither is set.
+  minAvailable: null
+  maxUnavailable: null
+
 image:
   repository: nginx/nginx-unprivileged
   tag: 1.30.8-alpine

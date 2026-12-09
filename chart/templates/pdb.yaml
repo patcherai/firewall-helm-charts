@@ -1,0 +1,25 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- $hasMin := not (kindIs "invalid" .Values.podDisruptionBudget.minAvailable) }}
+{{- $hasMax := not (kindIs "invalid" .Values.podDisruptionBudget.maxUnavailable) }}
+{{- if and $hasMin $hasMax }}
+{{- fail "podDisruptionBudget: set either minAvailable or maxUnavailable, not both" }}
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "depthfirst-proxy.labels" . | nindent 4 }}
+spec:
+  {{- if $hasMin }}
+  minAvailable: {{ if kindIs "string" .Values.podDisruptionBudget.minAvailable }}{{ .Values.podDisruptionBudget.minAvailable | quote }}{{ else }}{{ .Values.podDisruptionBudget.minAvailable }}{{ end }}
+  {{- else if $hasMax }}
+  maxUnavailable: {{ if kindIs "string" .Values.podDisruptionBudget.maxUnavailable }}{{ .Values.podDisruptionBudget.maxUnavailable | quote }}{{ else }}{{ .Values.podDisruptionBudget.maxUnavailable }}{{ end }}
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "depthfirst-proxy.selectorLabels" . | nindent 6 }}
+{{- end }}

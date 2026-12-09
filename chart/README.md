@@ -4,6 +4,13 @@ Run an internal HTTPS endpoint for Dependency Firewall. NGINX adds the depthfirs
 
 ## Install
 
+Clone the repository from GitHub (pin to a tag or commit in production):
+
+```sh
+git clone https://github.com/patcherai/firewall-helm-charts.git
+cd firewall-helm-charts
+```
+
 Use an internal DNS hostname covered by a certificate that your package-manager clients trust. The release namespace must contain a token Secret and a TLS Secret. For example:
 
 ```sh
@@ -12,7 +19,7 @@ kubectl -n depthfirst-proxy create secret generic depthfirst-token --from-file=t
 kubectl -n depthfirst-proxy create secret tls internal-registry-tls --cert=./tls.crt --key=./tls.key
 ```
 
-The token file must contain only the registry token, without a trailing newline. Copy `values.example.yaml` to a customer values file and edit it:
+The token file must contain only the registry token, without a trailing newline. Copy `chart/values.example.yaml` to a customer values file and edit it:
 
 ```yaml
 internalDomain: packages.customer.example
@@ -22,7 +29,7 @@ networkPolicy:
   allowedNamespaces: [ci, builds]
 ```
 
-From the folder containing this chart:
+Install the chart from the repository root:
 
 ```sh
 helm upgrade --install depthfirst-proxy ./chart \
@@ -35,6 +42,28 @@ Point internal DNS for `internalDomain` at the Service's ClusterIP. Clients outs
 The default NetworkPolicy allows ingress only from the namespaces listed in `networkPolicy.allowedNamespaces` (an empty list denies all incoming client traffic) and restricts egress to DNS (UDP/TCP 53 and 5353) and TCP 443 excluding link-local/cloud metadata (`169.254.0.0/16`). Tighten `networkPolicy.egress.allowedCIDRs` to your firewall's IP ranges if desired. Enforcement requires a compatible CNI. NetworkPolicies are additive, so another policy can grant additional access. Set `networkPolicy.enabled: false` only when other rules already provide the intended access control.
 
 Pods run as non-root (`nginx/nginx-unprivileged`, UID/GID 101) with `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `RuntimeDefault` seccomp, all Linux capabilities dropped, and `/etc/nginx/conf.d` backed by an in-memory `emptyDir` so rendered credentials are not written to disk. Restrict RBAC (especially `pods/exec`) on the release namespace.
+
+## Autoscaling and PodDisruptionBudget
+
+Both resources are opt-in and disabled by default (`autoscaling.enabled: false`, `podDisruptionBudget.enabled: false`):
+
+```yaml
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: null
+  behavior: {}
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  maxUnavailable: null
+```
+
+- When `autoscaling.enabled` is `true`, the chart creates an `autoscaling/v2` `HorizontalPodAutoscaler` targeting the Deployment and omits `spec.replicas` from the Deployment so `helm upgrade` does not override the active replica count. At least one of `targetCPUUtilizationPercentage` or `targetMemoryUtilizationPercentage` must be set (requires a metrics server in the cluster).
+- When `podDisruptionBudget.enabled` is `true`, the chart creates a `policy/v1` `PodDisruptionBudget`. Set either `minAvailable` or `maxUnavailable` (non-negative integer or percentage string such as `"50%"`), not both; if neither is set, it defaults to `minAvailable: 1`.
 
 ## Client endpoints
 

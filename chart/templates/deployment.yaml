@@ -6,7 +6,9 @@ metadata:
   labels:
     {{- include "depthfirst-proxy.labels" . | nindent 4 }}
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "depthfirst-proxy.selectorLabels" . | nindent 6 }}
