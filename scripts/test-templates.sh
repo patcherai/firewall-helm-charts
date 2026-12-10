@@ -13,6 +13,14 @@ render() {
   helm template depthfirst-proxy "$chart" --namespace depthfirst-proxy --values "$example" "$@" >"$out"
 }
 
+assert_absent() {
+  local flag=$1 pattern=$2 file=$3
+  if grep "$flag" "$pattern" "$file"; then
+    echo "FAIL: unexpected match for '$pattern' in $file" >&2
+    exit 1
+  fi
+}
+
 expect_fail() {
   local label=$1
   shift
@@ -31,28 +39,28 @@ helm lint "$chart" --strict --values "$example" \
 echo 'Testing default render...'
 render "$work_dir/default.yaml"
 grep -Fq 'replicas: 2' "$work_dir/default.yaml"
-! grep -Fq 'kind: HorizontalPodAutoscaler' "$work_dir/default.yaml"
-! grep -Fq 'kind: PodDisruptionBudget' "$work_dir/default.yaml"
+assert_absent -Fq 'kind: HorizontalPodAutoscaler' "$work_dir/default.yaml"
+assert_absent -Fq 'kind: PodDisruptionBudget' "$work_dir/default.yaml"
 
 echo 'Testing HorizontalPodAutoscaler...'
 render "$work_dir/hpa-default.yaml" --set autoscaling.enabled=true
 helm template depthfirst-proxy "$chart" --namespace depthfirst-proxy --values "$example" \
   --set autoscaling.enabled=true -s templates/deployment.yaml >"$work_dir/deploy-hpa.yaml"
-! grep -Eq '^[[:space:]]*replicas:' "$work_dir/deploy-hpa.yaml"
+assert_absent -Eq '^[[:space:]]*replicas:' "$work_dir/deploy-hpa.yaml"
 grep -Fq 'apiVersion: autoscaling/v2' "$work_dir/hpa-default.yaml"
 grep -Fq 'kind: HorizontalPodAutoscaler' "$work_dir/hpa-default.yaml"
 grep -Fq 'minReplicas: 2' "$work_dir/hpa-default.yaml"
 grep -Fq 'maxReplicas: 10' "$work_dir/hpa-default.yaml"
 grep -Fq 'name: cpu' "$work_dir/hpa-default.yaml"
 grep -Fq 'averageUtilization: 80' "$work_dir/hpa-default.yaml"
-! grep -Fq 'name: memory' "$work_dir/hpa-default.yaml"
+assert_absent -Fq 'name: memory' "$work_dir/hpa-default.yaml"
 
 render "$work_dir/hpa-mem-behavior.yaml" \
   --set autoscaling.enabled=true \
   --set autoscaling.targetCPUUtilizationPercentage=null \
   --set autoscaling.targetMemoryUtilizationPercentage=75 \
   --set autoscaling.behavior.scaleDown.stabilizationWindowSeconds=300
-! grep -Fq 'name: cpu' "$work_dir/hpa-mem-behavior.yaml"
+assert_absent -Fq 'name: cpu' "$work_dir/hpa-mem-behavior.yaml"
 grep -Fq 'name: memory' "$work_dir/hpa-mem-behavior.yaml"
 grep -Fq 'averageUtilization: 75' "$work_dir/hpa-mem-behavior.yaml"
 grep -Fq 'stabilizationWindowSeconds: 300' "$work_dir/hpa-mem-behavior.yaml"
@@ -69,13 +77,13 @@ render "$work_dir/pdb-default.yaml" --set podDisruptionBudget.enabled=true
 grep -Fq 'apiVersion: policy/v1' "$work_dir/pdb-default.yaml"
 grep -Fq 'kind: PodDisruptionBudget' "$work_dir/pdb-default.yaml"
 grep -Fq 'minAvailable: 1' "$work_dir/pdb-default.yaml"
-! grep -Fq 'maxUnavailable:' "$work_dir/pdb-default.yaml"
+assert_absent -Fq 'maxUnavailable:' "$work_dir/pdb-default.yaml"
 
 render "$work_dir/pdb-max.yaml" \
   --set podDisruptionBudget.enabled=true \
   --set podDisruptionBudget.maxUnavailable=1
 grep -Fq 'maxUnavailable: 1' "$work_dir/pdb-max.yaml"
-! grep -Fq 'minAvailable:' "$work_dir/pdb-max.yaml"
+assert_absent -Fq 'minAvailable:' "$work_dir/pdb-max.yaml"
 
 render "$work_dir/pdb-pct.yaml" \
   --set podDisruptionBudget.enabled=true \
