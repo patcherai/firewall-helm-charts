@@ -163,7 +163,8 @@ echo 'Checking that NetworkPolicy denies the other namespace...'
 kubectl -n proxy-blocked exec client -- curl --fail --silent --show-error --max-time 10 \
   --cacert /test/ca.crt -H 'Authorization: Bearer kind-test-token' "https://$mock_host/checks/auth" >/dev/null
 denied=0
-for attempt in 1 2 3 4 5; do
+for _ in 1 2 3 4 5; do
+  # shellcheck disable=SC2016
   if kubectl -n proxy-blocked exec client -- sh -c '
     code=$(curl --silent --show-error --max-time 3 --cacert /test/ca.crt --output /dev/null --write-out "%{http_code}" "https://$1/healthz") && exit 1
     result=$?
@@ -185,6 +186,18 @@ helm upgrade --install proxy "$root/chart" --namespace "$namespace" "${helm_valu
 wait_for_proxy
 kubectl -n proxy-allowed exec client -- env INTERNAL_DOMAIN="$proxy_host" MOCK_HOST="$mock_host" \
   EXPECTED_TOKEN=rotated-kind-test-token EXPECTED_DELIVERY=depthfirst-proxy sh /test/assertions.sh
+
+echo 'Checking HorizontalPodAutoscaler and PodDisruptionBudget...'
+helm upgrade --install proxy "$root/chart" --namespace "$namespace" "${helm_values[@]}" \
+  --set artifactStreaming=true \
+  --set autoscaling.enabled=true \
+  --set autoscaling.minReplicas=1 \
+  --set autoscaling.maxReplicas=3 \
+  --set podDisruptionBudget.enabled=true \
+  --set podDisruptionBudget.maxUnavailable=1 \
+  --wait --timeout 120s
+kubectl -n "$namespace" get hpa proxy >/dev/null
+kubectl -n "$namespace" get pdb proxy >/dev/null
 
 echo 'Checking that an untrusted upstream certificate fails closed...'
 kubectl -n "$namespace" create secret generic upstream-ca \

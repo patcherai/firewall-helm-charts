@@ -19,7 +19,7 @@ Every value below is a placeholder. Replace it with your own before you start:
 | `tls.crt`, `tls.key` | The certificate and private key for that hostname. |
 | `[ci, builds]` | The namespaces whose pods may use the proxy. Pods in any other namespace are denied. |
 
-Leave everything else at its default. Set `artifactStreaming: true` if clients have no direct egress to public registries or CDNs (off by default; approved artifacts redirect to public CDNs). `upstream.host`, `replicaCount`, `image`, and `resources` are also optional; see [`chart/values.yaml`](chart/values.yaml).
+Leave everything else at its default. Set `artifactStreaming: true` if clients have no direct egress to public registries or CDNs (off by default; approved artifacts redirect to public CDNs). `upstream.host`, `replicaCount`, `autoscaling`, `podDisruptionBudget`, `image`, and `resources` are also optional; see [`chart/values.yaml`](chart/values.yaml).
 
 ### 1. Create the namespace and Secrets
 
@@ -33,11 +33,7 @@ rm depthfirst-token.txt
 
 ### 2. Write your values file
 
-Copy the example and edit it with the values from the table above:
-
-```sh
-cp chart/values.example.yaml customer-values.yaml
-```
+Create `customer-values.yaml` using the values from the table above (or inspect all defaults with `helm show values oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy`):
 
 ```yaml
 internalDomain: packages.customer.example
@@ -47,13 +43,37 @@ networkPolicy:
   allowedNamespaces: [ci, builds]
 ```
 
+To let the chart manage a `HorizontalPodAutoscaler` (`autoscaling/v2`) and `PodDisruptionBudget` (`policy/v1`) for you, add `autoscaling` and `podDisruptionBudget` to `customer-values.yaml`:
+
+```yaml
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  # or maxUnavailable: 1 (integer or percentage string like "50%"; set only one)
+```
+
+When `autoscaling.enabled` is `true`, `replicaCount` is omitted from the Deployment so `helm upgrade` does not fight the HPA. Autoscaling requires a metrics server in your cluster.
+
 ### 3. Install the chart
 
+Install directly from the published OCI chart on GitHub Container Registry (pin `--version` in production):
+
 ```sh
-helm upgrade --install depthfirst-proxy ./chart \
+helm upgrade --install depthfirst-proxy \
+  oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy \
+  --version 0.2.0 \
   --namespace depthfirst-proxy \
   --values customer-values.yaml --wait --timeout 5m
 ```
+
+Packaged `.tgz` archives and SHA-256 checksums are also attached to [GitHub Releases](https://github.com/patcherai/firewall-helm-charts/releases), or you can install from a local clone (`./chart`).
 
 ### 4. Point DNS at the Service
 
@@ -76,7 +96,15 @@ Then update each package manager's registry setting. The [client endpoints table
 
 To rotate the token or certificate later, see [Rotate a credential or certificate](chart/README.md#rotate-a-credential-or-certificate).
 
-## Test with kind
+## Test
+
+Run the chart lint, schema, and template checks (requires Helm; runs `kubeconform` if installed):
+
+```sh
+./scripts/test-templates.sh
+```
+
+### Test with kind
 
 Prerequisites: a running Docker daemon with `docker image save --platform` support (API 1.48+), kind (0.33 or newer recommended), Helm, kubectl, and OpenSSL. The script checks for these tools and does not install them.
 
