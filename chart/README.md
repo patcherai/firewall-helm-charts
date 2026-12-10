@@ -27,7 +27,7 @@ Install the published OCI chart from GitHub Container Registry:
 ```sh
 helm upgrade --install depthfirst-proxy \
   oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy \
-  --version 0.2.0 \
+  --version 0.3.0 \
   --namespace depthfirst-proxy --create-namespace \
   --values customer-values.yaml --wait --timeout 5m
 ```
@@ -61,6 +61,7 @@ podDisruptionBudget:
 
 - When `autoscaling.enabled` is `true`, the chart creates an `autoscaling/v2` `HorizontalPodAutoscaler` targeting the Deployment and omits `spec.replicas` from the Deployment so `helm upgrade` does not override the active replica count. At least one of `targetCPUUtilizationPercentage` or `targetMemoryUtilizationPercentage` must be set (requires a metrics server in the cluster).
 - When `podDisruptionBudget.enabled` is `true`, the chart creates a `policy/v1` `PodDisruptionBudget`. Set either `minAvailable` or `maxUnavailable` (non-negative integer or percentage string such as `"50%"`), not both; if neither is set, it defaults to `minAvailable: 1`.
+- Use `podAnnotations` (map of string values) to attach custom annotations to proxy pods alongside the chart's built-in `checksum/config` annotation.
 
 ## Client endpoints
 

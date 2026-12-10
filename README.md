@@ -19,7 +19,7 @@ Every value below is a placeholder. Replace it with your own before you start:
 | `tls.crt`, `tls.key` | The certificate and private key for that hostname. |
 | `[ci, builds]` | The namespaces whose pods may use the proxy. Pods in any other namespace are denied. |
 
-Leave everything else at its default. Set `artifactStreaming: true` if clients have no direct egress to public registries or CDNs (off by default; approved artifacts redirect to public CDNs). `upstream.host`, `replicaCount`, `autoscaling`, `podDisruptionBudget`, `image`, and `resources` are also optional; see [`chart/values.yaml`](chart/values.yaml).
+Leave everything else at its default. Set `artifactStreaming: true` if clients have no direct egress to public registries or CDNs (off by default; approved artifacts redirect to public CDNs). `upstream.host`, `replicaCount`, `autoscaling`, `podDisruptionBudget`, `podAnnotations`, `image`, and `resources` are also optional; see [`chart/values.yaml`](chart/values.yaml).
 
 ### 1. Create the namespace and Secrets
 
@@ -68,7 +68,7 @@ Install directly from the published OCI chart on GitHub Container Registry (pin 
 ```sh
 helm upgrade --install depthfirst-proxy \
   oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy \
-  --version 0.2.0 \
+  --version 0.3.0 \
   --namespace depthfirst-proxy \
   --values customer-values.yaml --wait --timeout 5m
 ```

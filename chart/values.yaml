@@ -35,6 +35,9 @@ podDisruptionBudget:
   minAvailable: null
   maxUnavailable: null
 
+# Additional annotations to add to proxy pods (values must be strings).
+podAnnotations: {}
+
 image:
   repository: nginx/nginx-unprivileged
   tag: 1.30.8-alpine

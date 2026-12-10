@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["internalDomain", "depthfirstTokenSecret", "tlsCertificateSecret", "upstream", "artifactStreaming", "replicaCount", "autoscaling", "podDisruptionBudget", "image", "networkPolicy", "resources"],
+  "required": ["internalDomain", "depthfirstTokenSecret", "tlsCertificateSecret", "upstream", "artifactStreaming", "replicaCount", "autoscaling", "podDisruptionBudget", "podAnnotations", "image", "networkPolicy", "resources"],
   "properties": {
     "internalDomain": { "$ref": "#/definitions/hostname" },
     "depthfirstTokenSecret": { "$ref": "#/definitions/secretName" },
@@ -55,6 +55,10 @@
         "minAvailable": { "$ref": "#/definitions/pdbBudget" },
         "maxUnavailable": { "$ref": "#/definitions/pdbBudget" }
       }
+    },
+    "podAnnotations": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
     },
     "image": {
       "type": "object",

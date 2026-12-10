@@ -95,6 +95,16 @@ render "$work_dir/pdb-zero.yaml" \
   --set podDisruptionBudget.minAvailable=0
 grep -Fq 'minAvailable: 0' "$work_dir/pdb-zero.yaml"
 
+echo 'Testing podAnnotations...'
+render "$work_dir/pod-annotations.yaml" \
+  --set-string 'podAnnotations.cluster-autoscaler\.kubernetes\.io/safe-to-evict=true' \
+  --set-string 'podAnnotations.example\.com/team=platform' \
+  --set-string 'podAnnotations.checksum/config=ignored'
+grep -Fq 'cluster-autoscaler.kubernetes.io/safe-to-evict: "true"' "$work_dir/pod-annotations.yaml"
+grep -Fq 'example.com/team: platform' "$work_dir/pod-annotations.yaml"
+grep -Fq 'checksum/config:' "$work_dir/pod-annotations.yaml"
+assert_absent -Fq 'checksum/config: ignored' "$work_dir/pod-annotations.yaml"
+
 echo 'Testing schema and template validation errors...'
 expect_fail 'missing required values'
 expect_fail 'minReplicas > maxReplicas' --values "$example" \
@@ -116,6 +126,8 @@ expect_fail 'PDB both minAvailable and maxUnavailable' --values "$example" \
 expect_fail 'PDB invalid percentage' --values "$example" \
   --set podDisruptionBudget.enabled=true \
   --set podDisruptionBudget.minAvailable=150%
+expect_fail 'non-string podAnnotation value' --values "$example" \
+  --set podAnnotations.bad=123
 
 echo 'Testing helm package...'
 helm package "$chart" --destination "$work_dir" >/dev/null
@@ -127,7 +139,8 @@ if command -v kubeconform >/dev/null 2>&1; then
     --set autoscaling.enabled=true \
     --set autoscaling.targetMemoryUtilizationPercentage=80 \
     --set podDisruptionBudget.enabled=true \
-    --set podDisruptionBudget.minAvailable=50%
+    --set podDisruptionBudget.minAvailable=50% \
+    --set-string 'podAnnotations.cluster-autoscaler\.kubernetes\.io/safe-to-evict=true'
   kubeconform -strict -summary "$work_dir/default.yaml" "$work_dir/full.yaml"
 fi
 
