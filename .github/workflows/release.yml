@@ -1,0 +1,93 @@
+name: Release Helm chart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'chart/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Check chart version
+        id: chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          name=$(awk '$1 == "name:" { gsub(/["\047]/, "", $2); print $2; exit }' chart/Chart.yaml)
+          version=$(awk '$1 == "version:" { gsub(/["\047]/, "", $2); print $2; exit }' chart/Chart.yaml)
+          tag="${name}-${version}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; skipping publish."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Publishing new release $tag."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run chart checks
+        if: steps.chart.outputs.should_release == 'true'
+        run: ./scripts/test-templates.sh
+
+      - name: Package chart
+        if: steps.chart.outputs.should_release == 'true'
+        run: |
+          mkdir -p dist
+          helm package ./chart --destination dist
+          (cd dist && sha256sum "${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz" > "${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz.sha256")
+
+      - name: Push chart to GHCR OCI registry
+        if: steps.chart.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repo_lower="${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push \
+            "dist/${{ steps.chart.outputs.name }}-${{ steps.chart.outputs.version }}.tgz" \
+            "oci://ghcr.io/${repo_lower}"
+
+      - name: Create GitHub Release
+        if: steps.chart.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repo_lower="${GITHUB_REPOSITORY,,}"
+          chart_name="${{ steps.chart.outputs.name }}"
+          chart_version="${{ steps.chart.outputs.version }}"
+          tag="${{ steps.chart.outputs.tag }}"
+          cat <<EOF > dist/notes.md
+          Install via Helm OCI:
+
+          \`\`\`sh
+          helm upgrade --install ${chart_name} \\
+            oci://ghcr.io/${repo_lower}/${chart_name} \\
+            --version ${chart_version} \\
+            --namespace ${chart_name} --create-namespace \\
+            --values customer-values.yaml --wait --timeout 5m
+          \`\`\`
+          EOF
+          gh release create "$tag" \
+            "dist/${chart_name}-${chart_version}.tgz" \
+            "dist/${chart_name}-${chart_version}.tgz.sha256" \
+            --title "${chart_name} ${chart_version}" \
+            --notes-file dist/notes.md

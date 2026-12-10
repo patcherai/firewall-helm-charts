@@ -4,13 +4,6 @@ Run an internal HTTPS endpoint for Dependency Firewall. NGINX adds the depthfirs
 
 ## Install
 
-Clone the repository from GitHub (pin to a tag or commit in production):
-
-```sh
-git clone https://github.com/patcherai/firewall-helm-charts.git
-cd firewall-helm-charts
-```
-
 Use an internal DNS hostname covered by a certificate that your package-manager clients trust. The release namespace must contain a token Secret and a TLS Secret. For example:
 
 ```sh
@@ -19,7 +12,7 @@ kubectl -n depthfirst-proxy create secret generic depthfirst-token --from-file=t
 kubectl -n depthfirst-proxy create secret tls internal-registry-tls --cert=./tls.crt --key=./tls.key
 ```
 
-The token file must contain only the registry token, without a trailing newline. Copy `chart/values.example.yaml` to a customer values file and edit it:
+The token file must contain only the registry token, without a trailing newline. Write a `customer-values.yaml` file (see `helm show values oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy` for all options):
 
 ```yaml
 internalDomain: packages.customer.example
@@ -29,13 +22,17 @@ networkPolicy:
   allowedNamespaces: [ci, builds]
 ```
 
-Install the chart from the repository root:
+Install the published OCI chart from GitHub Container Registry:
 
 ```sh
-helm upgrade --install depthfirst-proxy ./chart \
+helm upgrade --install depthfirst-proxy \
+  oci://ghcr.io/patcherai/firewall-helm-charts/depthfirst-proxy \
+  --version 0.2.0 \
   --namespace depthfirst-proxy --create-namespace \
   --values customer-values.yaml --wait --timeout 5m
 ```
+
+You can also download a packaged `.tgz` from [GitHub Releases](https://github.com/patcherai/firewall-helm-charts/releases) or install from a local clone (`./chart`).
 
 Point internal DNS for `internalDomain` at the Service's ClusterIP. Clients outside the cluster need an internal gateway or load balancer. The chart references existing Secrets and never puts the token in Helm values or creates a token Secret.
 
